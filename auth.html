@@ -1,0 +1,82 @@
+<!DOCTYPE html><html lang="km"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard - Boost Pro</title>
+<link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css"></head><body>
+<div class="layout">
+<nav class="side"><h3>&#128081; Boost Pro</h3>
+<a data-p="dash" class="active">Dashboard</a><a data-p="fb">Boost Page</a><a data-p="tt">Boost TikTok</a>
+<a data-p="orders">Orders</a><a data-p="wallet">Wallet</a><a onclick="logout()">Logout</a></nav>
+<main class="main">
+<div class="top"><h2 id="hello"></h2><div class="card" style="padding:10px 18px">សមតុល្យ: <b id="bal" style="display:inline">$0.00</b></div></div>
+<div id="msg" class="msg"></div>
+
+<section id="dash" class="panel show">
+<div class="grid"><div class="card">កម្ម៉ង់សរុប<b id="s_all">0</b></div><div class="card">កំពុងដំណើរការ<b id="s_pend">0</b></div><div class="card">បានបញ្ចប់<b id="s_done">0</b></div><div class="card">ចំណាយសរុប<b id="s_spent">$0.00</b></div></div>
+<div class="grid">
+<div class="card"><h3>Boost Page</h3><br><button class="btn" onclick="show('fb')">Start Now</button></div>
+<div class="card"><h3>Boost TikTok</h3><br><button class="btn" onclick="show('tt')">Start Now</button></div>
+<div class="card"><h3>បញ្ចូលប្រាក់</h3><br><button class="btn green" onclick="show('wallet')">Top up</button></div></div>
+</section>
+
+<section id="fb" class="panel"><div class="card"><h2>Boost Page (Facebook)</h2><div id="fb_f"></div></div></section>
+<section id="tt" class="panel"><div class="card"><h2>Boost TikTok</h2><div id="tt_f"></div></div></section>
+
+<section id="orders" class="panel"><h2>Orders</h2><br><div class="tablewrap"><table><thead><tr><th>#</th><th>សេវា</th><th>Link</th><th>ចំនួន</th><th>តម្លៃ</th><th>ស្ថានភាព</th><th>ថ្ងៃ</th></tr></thead><tbody id="olist"></tbody></table></div></section>
+
+<section id="wallet" class="panel"><div class="two">
+<div class="card"><h2>បញ្ចូលប្រាក់តាម ABA QR</h2>
+<ol style="margin:12px 0 0 18px;line-height:1.8"><li>ស្កេន QR ហើយទូទាត់តាម ABA Mobile</li><li>បញ្ចូលចំនួនទឹកប្រាក់ និងលេខយោង (Transaction ID)</li><li>Admin ផ្ទៀងផ្ទាត់ ហើយបញ្ចូលសមតុល្យ</li></ol>
+<div style="text-align:center;margin:16px 0"><img id="qr" class="qr" alt="ABA QR" style="display:none"><p id="noqr">Admin មិនទាន់បញ្ចូល QR</p><p id="aname" style="font-weight:700;margin-top:8px"></p></div>
+<label>ចំនួនទឹកប្រាក់ (USD)</label><input id="t_amt" type="number" step="0.01" min="1" value="5">
+<label>លេខយោងប្រតិបត្តិការ (Transaction ID / Trx. ID)</label><input id="t_ref" maxlength="60">
+<label>រូប Slip (មិនចាំបាច់)</label><input id="t_slip" type="file" accept="image/png,image/jpeg,image/webp">
+<br><br><button class="btn green" onclick="topup()">ផ្ញើសំណើ</button></div>
+<div class="card"><h2>ប្រវត្តិបញ្ចូលប្រាក់</h2><br><div class="tablewrap"><table><thead><tr><th>ចំនួន</th><th>Ref</th><th>ស្ថានភាព</th><th>ថ្ងៃ</th></tr></thead><tbody id="tlist"></tbody></table></div></div>
+</div></section>
+</main></div>
+<script src="/common.js"></script>
+<script>
+let me,services=[];
+const SL={pending:'រង់ចាំ',processing:'កំពុងដំណើរការ',completed:'បានបញ្ចប់',cancelled:'បានបោះបង់',approved:'អនុម័ត',rejected:'បដិសេធ'};
+const tag=s=>`<span class="tag ${esc(s)}">${esc(SL[s]||s)}</span>`;
+function form(p,id){
+  const list=services.filter(s=>s.platform===p);
+  $(id).innerHTML=`<label>សេវា</label><select id="${p}_s">${list.map(s=>`<option value="${s.id}">${esc(s.name)} - ${money(s.price)}/1000 (${s.min}-${s.max})</option>`).join('')}</select>
+  <label>Link (Page / Profile / Video)</label><input id="${p}_l" placeholder="https://...">
+  <label>ចំនួន</label><input id="${p}_q" type="number" value="1000">
+  <p style="margin:14px 0;font-size:20px;font-weight:700">សរុប: <span id="${p}_t">$0.00</span></p>
+  <button class="btn red" onclick="order('${p}')">កម្ម៉ង់ឥឡូវ</button>`;
+  const upd=()=>{const s=services.find(x=>x.id==$(p+'_s').value);$(p+'_t').textContent=s?money(Math.round(s.price*(+$(p+'_q').value||0)/10)/100):'$0.00'};
+  $(p+'_s').onchange=$(p+'_q').oninput=upd;upd();
+}
+async function order(p){
+  try{const d=await api('/api/orders','POST',{service_id:+$(p+'_s').value,link:$(p+'_l').value,qty:+$(p+'_q').value});
+  say('កម្ម៉ង់ជោគជ័យ #'+d.id,true);await load();show('orders')}catch(e){say(e.message)}
+}
+async function topup(){
+  try{const slip=await fileToDataURL($('t_slip').files[0]);
+  await api('/api/topups','POST',{amount:+$('t_amt').value,ref:$('t_ref').value,slip});
+  say('បានផ្ញើសំណើ! សូមរង់ចាំ Admin ផ្ទៀងផ្ទាត់',true);$('t_ref').value='';$('t_slip').value='';loadTop()}catch(e){say(e.message)}
+}
+async function loadTop(){
+  const t=await api('/api/topups');
+  $('tlist').innerHTML=t.map(x=>`<tr><td>${money(x.amount)}</td><td>${esc(x.ref)}</td><td>${tag(x.status)}</td><td>${fdate(x.created)}</td></tr>`).join('')||'<tr><td colspan=4>មិនមាន</td></tr>';
+}
+async function load(){
+  me=await api('/api/me');$('hello').textContent='សួស្តី, '+me.username;$('bal').textContent=money(me.balance);
+  const o=await api('/api/orders');
+  $('olist').innerHTML=o.map(x=>`<tr><td>${x.id}</td><td>${esc(x.service_name)}</td><td style="max-width:200px;overflow:hidden;text-overflow:ellipsis">${esc(x.link)}</td><td>${x.qty}</td><td>${money(x.price)}</td><td>${tag(x.status)}</td><td>${fdate(x.created)}</td></tr>`).join('')||'<tr><td colspan=7>មិនទាន់មានកម្ម៉ង់</td></tr>';
+  $('s_all').textContent=o.length;
+  $('s_pend').textContent=o.filter(x=>['pending','processing'].includes(x.status)).length;
+  $('s_done').textContent=o.filter(x=>x.status==='completed').length;
+  $('s_spent').textContent=money(o.filter(x=>x.status!=='cancelled').reduce((a,b)=>a+b.price,0));
+}
+(async()=>{
+  tabs();await load();
+  if(me.role==='admin')location.href='/admin.html';
+  services=await api('/api/services');form('facebook','fb_f');form('tiktok','tt_f');
+  const p=await api('/api/payment-info');
+  if(p.qr){$('qr').src=p.qr;$('qr').style.display='';$('noqr').style.display='none'}
+  $('aname').textContent=p.name;$('t_amt').min=p.min;loadTop();
+})();
+</script></body></html>
